@@ -30,7 +30,7 @@ def seconds(text):
     return total
 
 
-def find_cut(path,duration,fps,time):
+def read_timeline(path,duration,fps):
     with path.open(encoding="utf-8-sig",newline="") as fp:
         rows=list(csv.DictReader(fp))
     if len(rows)<2:
@@ -45,6 +45,11 @@ def find_cut(path,duration,fps,time):
         first=b
     if abs(first-duration)>1/fps+.005:
         raise ValueError("成片与时间表总长不一致，请核对版本")
+    return rows
+
+
+def find_cut(path,duration,fps,time):
+    rows=read_timeline(path,duration,fps)
     i=min(range(1,len(rows)),key=lambda j:abs(seconds(rows[j]['时间线入点'])-time))
     t=seconds(rows[i]['时间线入点'])
     pos=next(row for row in rows if seconds(row['时间线出点_不含'])>time)

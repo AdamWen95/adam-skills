@@ -6,7 +6,7 @@
 
 | 技能 | 适用场景 | 运行条件 |
 | --- | --- | --- |
-| [live-stage-mix · 歌手多舞台原声混剪](skills/live-stage-mix/SKILL.md) | 把同一首歌的多场演出按乐句剪成一次完整演唱，保留每场原声和对应画面，支持歌词、接点试听与局部修订 | Python 3.11、随包依赖、FFmpeg 和 ffprobe，见[准备步骤](skills/live-stage-mix/references/workflow.md) |
+| [live-stage-mix · 歌手多舞台原声混剪](skills/live-stage-mix/SKILL.md) | 把同一首歌的多场演出按乐句剪成一次完整演唱，保留每场原声和对应画面，支持歌词、接点试听、局部修订和横竖版融合封面 | Python 3.11、随包依赖、FFmpeg 和 ffprobe，封面设计另需图片编辑工具，见[准备步骤](skills/live-stage-mix/references/workflow.md) |
 
 ## 快速安装
 
@@ -38,6 +38,12 @@ cd adam-skills
 用 $live-stage-mix 检查这支片 01:20 附近的换气。保留原版，
 只改这个接点，末句和尾奏不要动。
 ```
+
+可以在混剪时一起制作封面，也可以单独给已有正片补做封面。参阅 [选帧、横竖版构图和导出](skills/live-stage-mix/references/covers.md)。图片设计需要可用的图片编辑工具，项目脚本负责抽帧、转码和尺寸检查。
+
+> 用 $live-stage-mix 给这支定稿做一套多舞台融合封面，用每场的实际镜头，横版 16:9、竖版 9:16 各一张，保留视频。
+
+> 用 $live-stage-mix 沿用这张横版的字体和光色，只补一张 9:16 竖版，所有舞台都保留。
 
 每首歌在工作目录内单独建项。成片在 `<歌曲目录>/output/`，时间线、试听和质检记录留在项目内。仓库不附带演出录像、歌词或成片。请使用有权剪辑的素材，公开发布前另行核实许可。
 
@@ -82,4 +88,4 @@ foreach ($shell in 'powershell.exe', 'pwsh.exe') {
 }
 ```
 
-另有[混剪离线测试](tests/test_live_stage_mix.py)。在已按操作手册安装依赖的 Python 3.11 环境中，从仓库根目录执行 `python .\tests\test_live_stage_mix.py -v`。测试使用合成视频和测试音，验证安装、对齐、试听、字幕、导出及修订定位。它不评价实际演唱的听感和口型。
+另有[混剪离线测试](tests/test_live_stage_mix.py)。在已按操作手册安装依赖的 Python 3.11 环境中，从仓库根目录执行 `python .\tests\test_live_stage_mix.py -v`。测试以合成视频、测试音和图卡验证安装、对齐、试听、字幕、成片导出、修订定位、封面选帧与横竖版 JPG 导出。测试不调用图片生成服务，实际听感、口型和封面设计需另行审听和查看。

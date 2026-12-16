@@ -65,6 +65,58 @@ class StageMix(unittest.TestCase):
                     "-pix_fmt", "yuv420p", "-c:a", "aac", filename)
         return filename
 
+    def check_covers(self, film, mix):
+        tool = mix.with_name("cover.py")
+        project = film.parents[1]
+        original = sha256(film)
+
+        def covers(cmd, *args, **opts):
+            return self.invoke(sys.executable, tool, cmd, film, *args, **opts).splitlines()
+
+        def size(file):
+            return self.invoke("ffprobe", "-v", "error", "-select_streams", "v:0",
+                               "-show_entries", "stream=width,height", "-of", "csv=p=0", file).strip()
+
+        sheet = Path(covers("frames")[0])
+        self.assertEqual(size(sheet / "sheet-01.jpg"), "1164,441")
+        picks = Path(covers("frames", "--pick", "2", "00:03.5", "--pick", "1", "1")[0])
+        record = json.loads((picks / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["sha256"], original)
+        self.assertEqual([item["clip"] for item in record["entries"]], [2, 1])
+        self.assertEqual(record["entries"][0]["source_times"], ["00:00:03.500"])
+        self.assertEqual(size(picks / "ref-01.png"), "640,360")
+        covers("frames", "--pick", "1", "11", failure="出点不含")
+        covers("frames", "--pick", "0", "5", failure="序号超出")
+        covers("frames", cwd=self.skill, failure="歌曲目录上级")
+
+        # Synthetic test patterns stand in for approved artwork. No generator or network.
+        art = project / "edit" / "cover"
+        art.mkdir()
+        outputs = {}
+        for layout, dims, target, preview in (("horizontal", "640x360", "1920,1080", "480,270"),
+                                              ("vertical", "360x640", "1080,1920", "270,480")):
+            png = art / f"{layout}.png"
+            self.invoke("ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
+                        f"testsrc2=size={dims}:rate=1", "-frames:v", "1", "-update", "1", png)
+            fingerprint = sha256(png)
+            args = ("--master", png, "--layout", layout)
+            lines = covers("export", *args)
+            dest = Path(lines[0])
+            self.assertEqual(dest.parent, film.parent)
+            self.assertEqual(size(dest), target)
+            self.assertEqual(size(lines[-1]), preview)
+            outputs[dest] = sha256(dest)
+            covers("export", *args, failure="同名封面")
+            self.assertEqual(sha256(png), fingerprint)
+        covers("export", "--master", art / "horizontal.png", "--layout", "vertical", failure="画幅不符")
+        covers("export", "--master", art / "vertical.png", "--layout", "vertical",
+               "--name", "../escape", failure="封面文件名")
+        covers("export", "--master", picks / "ref-01.png", "--layout", "horizontal", failure="超出指定目录")
+        self.assertEqual(len(outputs), 2)
+        self.assertEqual(set(film.parent.iterdir()), {film, *outputs})
+        self.assertEqual(sha256(film), original)
+        self.assertEqual({p: sha256(p) for p in outputs}, outputs)
+
     def test_installed_workflow(self):
         def install():
             return self.invoke(REPO / "skills.cmd", "install", NAME)
@@ -132,6 +184,7 @@ class StageMix(unittest.TestCase):
         self.assertTrue(record.with_name("frames.jpg").is_file())
         self.assertTrue(record.with_name("sound.wav").is_file())
         run("finish", failure="已有同名正片")
+        self.check_covers(film, mix)
         self.assertEqual(list(map(sha256, sources)), hashes)
         self.assertEqual(snapshot(self.skill), before)
         self.assertIn("Skipped", install())
