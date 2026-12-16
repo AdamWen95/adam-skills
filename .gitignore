@@ -1,0 +1,25 @@
+# 本机环境、测试缓存与安装记录
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.tmp/
+*.log
+*.tmp
+.adam-install.json
+.env
+.env.*
+!.env.example
+Thumbs.db
+.DS_Store
+
+# 混剪工作区应放在仓库外，防止误收录现场原片和导出文件
+*.mp4
+*.mkv
+*.mov
+*.m4v
+*.webm
+*.wav
+*.flac
+*.m4a
+*.mp3

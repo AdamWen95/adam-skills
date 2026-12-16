@@ -1,0 +1,4 @@
+interface:
+  display_name: "歌手多舞台原声混剪"
+  short_description: "同一首歌跨年份现场原声接力，按乐句剪辑，校准歌词与口型，导出本地成片"
+  default_prompt: "请用 $live-stage-mix 为指定歌手和歌曲制作跨年份舞台原声接力，按每场真实音画剪辑，核对歌词和口型后交付一支本地 MP4。"

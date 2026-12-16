@@ -1,0 +1,85 @@
+# adam-skills
+
+[AdamWen95](https://github.com/AdamWen95) 的个人 Codex 技能仓库。可以按名称安装，也可以一次安装全部技能。更新时只同步从这里装过的技能。
+
+## 技能清单
+
+| 技能 | 适用场景 | 运行条件 |
+| --- | --- | --- |
+| [live-stage-mix · 歌手多舞台原声混剪](skills/live-stage-mix/SKILL.md) | 把同一首歌的多场演出按乐句剪成一次完整演唱，保留每场原声和对应画面，支持歌词、接点试听与局部修订 | Python 3.11、随包依赖、FFmpeg 和 ffprobe，见[准备步骤](skills/live-stage-mix/references/workflow.md) |
+
+## 快速安装
+
+在 Windows 上使用 Git 和系统自带的 Windows PowerShell 5.1。以下命令也可以在 PowerShell 7 中运行。已有本地仓库时，直接进入仓库根目录即可。
+
+```powershell
+git clone https://github.com/AdamWen95/adam-skills.git
+cd adam-skills
+.\skills list
+.\skills install live-stage-mix --preview
+.\skills install live-stage-mix
+```
+
+`.\skills` 调用本仓库的 `skills.cmd`，无需修改 PATH 或系统执行策略。安装器只复制技能文件，目标是当前用户的 `~/.agents/skills/<技能名>/`。如果 Codex 尚未发现新技能，重新打开会话或重启 Codex。
+
+### 做一支多舞台混剪
+
+打开一个用于剪辑的工作目录，按[操作手册](skills/live-stage-mix/references/workflow.md)准备该目录里的 Python 环境。可以提供已有原片，也可以先给出歌手和歌名，请 Codex 检索候选场次。
+
+```text
+用 $live-stage-mix 把当前目录里同一首歌的三场录像混剪成一支 MP4。
+从早期现场开场，副歌让不同年份的声音接力，最后一句和掌声留给同一场。
+按我提供的歌词校准字幕，先试听换场，再导出完整正片。
+```
+
+修改成片时，指出版本、时间点和需要保留的部分。
+
+```text
+用 $live-stage-mix 检查这支片 01:20 附近的换气。保留原版，
+只改这个接点，末句和尾奏不要动。
+```
+
+每首歌在工作目录内单独建项。成片在 `<歌曲目录>/output/`，时间线、试听和质检记录留在项目内。仓库不附带演出录像、歌词或成片。请使用有权剪辑的素材，公开发布前另行核实许可。
+
+## 常用命令
+
+| 命令 | 用途 |
+| --- | --- |
+| `.\skills help` | 查看参数和示例 |
+| `.\skills list` | 列出本地仓库的正式技能 |
+| `.\skills install <名称> [更多名称...]` | 安装指定技能，多个名称用空格分隔 |
+| `.\skills install --all` | 安装当前所有正式技能 |
+| `.\skills update --preview` | 用本地文件预览同步，不访问远端 |
+| `.\skills update` | 从 GitHub 快进更新仓库，再同步已安装技能 |
+
+安装命令也支持 `--preview`。重复安装相同版本会显示 `Skipped`。每个技能的 `.adam-install.json` 保存来源和文件摘要。手动添加、修改、删除文件，或遇到其他来源的同名目录时，安装器会停止并提示路径。请先把需要保留的目录完整备份，不要直接删除管理记录。
+
+### 更新与恢复
+
+保留仓库副本，使用跟踪 `origin/main` 的 `main` 分支。更新支持本仓库的 GitHub HTTPS 和 SSH 地址，需要干净的工作区、已发布的主分支和可快进的历史。首次发布前只能进行本地安装及测试。
+
+- 更新会检查本地冲突，再获取远端版本，并用更新后的脚本同步。上游新增的技能需要主动安装，上游删除的技能保留本地副本。
+- 每个技能独立替换。替换失败会尝试恢复该技能的上一版。若恢复也失败，保留并报告备份位置。多技能同步失败时应先检查已成功的项目。
+- 仓库已快进但技能同步失败时，保留现场、解决占用或冲突后再运行 `.\skills update`。本地安装不需要访问 GitHub。
+
+## 添加技能
+
+1. 将 [模板](templates/skill-template/SKILL.md) 复制到 `skills/<名称>/SKILL.md`。目录名和 `name` 保持一致，用小写英文字母、数字和单个连字符，最长 63 字符。
+2. 在 `description` 写明能力和触发场景。安装器读取顶层 `name` 和 `description`，推荐单行字符串。多行描述可用 `|` 或 `>` 引导的缩进块。
+3. 将脚本、参考资料、元数据和依赖清单随技能一起存放。用相对路径引用，工作文件和虚拟环境放在安装目录外。同步更新上方清单。
+4. 使用 `.\skills list` 和 `.\skills install <名称> --preview` 检查发现与安装，并在独立工作目录做一次真实任务验证。
+
+## 开发验证
+
+安装器测试在临时目录运行，模拟 Git 的获取和快进，不写入真实个人技能目录。运行测试无需安装 PowerShell 扩展模块。
+
+```powershell
+foreach ($shell in 'powershell.exe', 'pwsh.exe') {
+    foreach ($test in 'Install', 'Update', 'Cli') {
+        & $shell -NoProfile -ExecutionPolicy Bypass -File ".\tests\Test-$test.ps1"
+        if ($LASTEXITCODE) { throw "$shell Test-$test failed" }
+    }
+}
+```
+
+另有[混剪离线测试](tests/test_live_stage_mix.py)。在已按操作手册安装依赖的 Python 3.11 环境中，从仓库根目录执行 `python .\tests\test_live_stage_mix.py -v`。测试使用合成视频和测试音，验证安装、对齐、试听、字幕、导出及修订定位。它不评价实际演唱的听感和口型。
