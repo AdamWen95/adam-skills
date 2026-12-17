@@ -94,13 +94,21 @@ def listen(film,center,duration,work):
         raise ValueError("未读取到声音")
     import soundfile as sf
     sf.write(work/"sound.wav",wave,RATE,subtype="FLOAT")
-    hop=round(RATE*.04)
-    rows=[]
-    for j in range(0,len(wave),hop):
-        part=wave[j:j+hop].astype(np.float64)
-        value=round(float(10*np.log10(np.mean(part**2)+1e-12)),2)
-        rows.append(dict(film_s=round(a+j/RATE,4),relative_s=round(a+j/RATE-center,4),
-                         rms_dbfs=value))
+    # Filter the continuous window before binning it. Restarting at 40 ms boundaries
+    # would create transients right where we are looking for a weak beat.
+    from scipy.signal import butter, sosfiltfilt
+    bands = {"rms_dbfs": wave}
+    for lo, hi in ((32, 145), (145, 4500), (4500, 14000)):
+        sos = butter(3, (lo, hi), btype="bandpass", fs=RATE, output="sos")
+        bands[f"band_{lo}_{hi}_dbfs"] = sosfiltfilt(sos, wave, axis=0)
+    hop = round(RATE * .04)
+    rows = []
+    for j in range(0, len(wave), hop):
+        row = dict(film_s=round(a+j/RATE, 4), relative_s=round(a+j/RATE-center, 4))
+        for key, signal in bands.items():
+            part = signal[j:j+hop].astype(np.float64, copy=False)
+            row[key] = round(float(10*np.log10(np.mean(part**2)+1e-12)), 2)
+        rows.append(row)
     write_rows(work/"energy.csv",rows)
     return round(center-a,4)
 

@@ -6,7 +6,7 @@
 
 | 技能 | 适用场景 | 运行条件 |
 | --- | --- | --- |
-| [live-stage-mix · 歌手多舞台原声混剪](skills/live-stage-mix/SKILL.md) | 把同一首歌的多场演出按乐句剪成一次完整演唱，保留每场原声和对应画面，支持歌词、接点试听、局部修订和横竖版融合封面 | Python 3.11、随包依赖、FFmpeg 和 ffprobe，封面设计另需图片编辑工具，见[准备步骤](skills/live-stage-mix/references/workflow.md) |
+| [live-stage-mix · 歌手多舞台原声混剪](skills/live-stage-mix/SKILL.md) | 把同一首歌的多场演出按乐句剪成一次完整演唱，保留每场原声和对应画面，支持歌词、精华版、转场试听与精修、保留画面的音频核验及横竖版封面 | Python 3.11、随包依赖、FFmpeg 和 ffprobe，封面设计另需图片编辑工具，见[准备步骤](skills/live-stage-mix/references/workflow.md) |
 
 ## 快速安装
 
@@ -38,6 +38,10 @@ cd adam-skills
 用 $live-stage-mix 检查这支片 01:20 附近的换气。保留原版，
 只改这个接点，末句和尾奏不要动。
 ```
+
+遇到换场像空了一拍、鼓点抢拍或相邻现场调性不合时，可按[转场精修手册](skills/live-stage-mix/references/audio-transitions.md)定位并核验保护区。
+
+> 用 $live-stage-mix 检查这支精华版中间那一场进出时的伴奏。保留画面、开头和结尾，听清原因再修声音，另存一版。
 
 可以在混剪时一起制作封面，也可以单独给已有正片补做封面。参阅 [选帧、横竖版构图和导出](skills/live-stage-mix/references/covers.md)。图片设计需要可用的图片编辑工具，项目脚本负责抽帧、转码和尺寸检查。
 
@@ -88,4 +92,4 @@ foreach ($shell in 'powershell.exe', 'pwsh.exe') {
 }
 ```
 
-另有[混剪离线测试](tests/test_live_stage_mix.py)。在已按操作手册安装依赖的 Python 3.11 环境中，从仓库根目录执行 `python .\tests\test_live_stage_mix.py -v`。测试以合成视频、测试音和图卡验证安装、对齐、试听、字幕、成片导出、修订定位、封面选帧与横竖版 JPG 导出。测试不调用图片生成服务，实际听感、口型和封面设计需另行审听和查看。
+另有[混剪离线测试](tests/test_live_stage_mix.py)。在已按操作手册安装依赖的 Python 3.11 环境中，从仓库根目录执行 `python .\tests\test_live_stage_mix.py -v`。测试以合成视频、测试音和图卡验证安装、对齐、试听、字幕、成片导出、修订定位、分频读数、画面一致性与音频越界检查、封面选帧与横竖版 JPG 导出。测试不调用图片生成服务，实际听感、口型和封面设计需另行审听和查看。

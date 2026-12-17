@@ -117,6 +117,74 @@ class StageMix(unittest.TestCase):
         self.assertEqual(sha256(film), original)
         self.assertEqual({p: sha256(p) for p in outputs}, outputs)
 
+    def test_audio_only_revision(self):
+        self.assertIn("Installed", self.invoke(REPO / "skills.cmd", "install", NAME))
+        original_package = snapshot(self.skill)
+        audit = self.skill / "scripts" / "audit_audio_edit.py"
+        song = self.workspace / "测试歌曲"
+        (song / "edit").mkdir(parents=True)
+        output = song / "output"
+        output.mkdir()
+        first = output / "原始.mp4"
+        changed = output / "改声音.mp4"
+
+        def export(file, hz, *, picture=None, gap=False):
+            # Two tone bursts with a protected pause. An extra burst in the
+            # pause must be detected even if the outer edit boundaries match.
+            gate = "between(t,1.60,2.30)+between(t,3.60,4.20)"
+            if gap:
+                gate += "+between(t,2.70,3.10)"
+            source = f"aevalsrc='0.24*sin(2*PI*{hz}*t)*({gate})':s=48000:d=6"
+            video = (["-f", "lavfi", "-i", f"color={picture}:size=320x180:rate=25:duration=6"]
+                     if picture else ["-i", first])
+            self.invoke("ffmpeg", "-nostdin", "-v", "error", "-n", *video,
+                        "-f", "lavfi", "-i", source, "-map", "0:v:0", "-map", "1:a:0",
+                        "-c:v", "libx264" if picture else "copy", "-ac", "2", "-ar", "48000",
+                        "-c:a", "aac", "-b:a", "192k", file)
+
+        export(first, 78, picture="blue")
+        export(changed, 850)
+        leaked = output / "越界.mp4"
+        export(leaked, 850, gap=True)
+        other = output / "画面变化.mp4"
+        export(other, 850, picture="red")
+        unchanged = output / "副本.mp4"
+        unchanged.write_bytes(first.read_bytes())
+        before = snapshot(output)
+
+        args = (sys.executable, audit, first)
+        windows = ("--allow", "00:01.30", "2.58", "--allow", "3.35", "4.44")
+        result = json.loads(self.invoke(*args, changed, *windows))
+        self.assertEqual(result["identical_video_packets"], 150)
+        self.assertEqual(result["outside_samples"], 0)
+        self.assertGreater(result["changed_samples"], 0)
+        self.assertEqual(result["issues"], [])
+        self.assertTrue(result["needs_listening"])
+        bad = json.loads(self.invoke(*args, leaked, *windows, failure="允许区间外"))
+        self.assertGreater(bad["outside_samples"], 0)
+        self.assertTrue(2.58 <= bad["first_outside_s"] < 3.35)
+        self.invoke(*args, other, *windows, failure="视频")
+        self.invoke(*args, unchanged, *windows, failure="未检测到声音变化")
+        self.invoke(*args, changed, "--allow", "0", "6", failure="没有可验证的保护区间")
+        self.invoke(*args, changed, "--allow", "5", "7", failure="超过音频时长")
+        self.invoke(*args, changed, "--allow", "1", "3", "--allow", "2", "4", failure="区间重叠")
+        self.assertEqual(snapshot(output), before)
+
+        def levels(film):
+            self.invoke(sys.executable, audit.with_name("focus.py"), film, "--at", "1.96")
+            for report in (song / "cache").glob("focus-*/focus.json"):
+                if json.loads(report.read_text(encoding="utf-8"))["film"] == film.name:
+                    with report.with_name("energy.csv").open(encoding="utf-8-sig") as fp:
+                        return min(csv.DictReader(fp), key=lambda row: abs(float(row["film_s"]) - 1.96))
+            self.fail("No focus result")
+
+        low, mid = levels(first), levels(changed)
+        self.assertAlmostEqual(float(low["rms_dbfs"]), float(mid["rms_dbfs"]), delta=1.5)
+        self.assertGreater(float(low["band_32_145_dbfs"]) - float(mid["band_32_145_dbfs"]), 20)
+        self.assertGreater(float(mid["band_145_4500_dbfs"]) - float(low["band_145_4500_dbfs"]), 20)
+        self.assertLess(float(mid["band_4500_14000_dbfs"]), -35)
+        self.assertEqual(snapshot(self.skill), original_package)
+
     def test_installed_workflow(self):
         def install():
             return self.invoke(REPO / "skills.cmd", "install", NAME)
