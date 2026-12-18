@@ -2,7 +2,7 @@
 import logging
 import re
 from core import clock, media
-from relay_video import add_lyrics, render_relay
+from relay_video import add_lyrics, render_relay, overlay_credit
 
 HEADER = """[Script Info]
 ScriptType: v4.00+
@@ -89,11 +89,13 @@ def titles(p,enc):
     return dest
 
 
-def render(p,stages,wav,dest,folder,enc,trial=False,lyric_offset=0):
+def render(p,stages,wav,dest,folder,enc,trial=False,lyric_offset=0,*,credit_xy=None):
+    if trial:
+        credit_xy=None
     ass=folder/"labels.ass"
     ass.write_text(lettering(p,stages,not trial,lyric_offset),encoding="utf-8-sig")
     if p.cfg.get("lyric_file") or any(s.get("video_fade_frames") for s in stages):
-        return render_relay(p,stages,wav,dest,folder,enc,trial,output_options)
+        return render_relay(p,stages,wav,dest,folder,enc,trial,output_options,credit_xy=credit_xy)
     inputs=[]; filters=[]; outputs=[]; duration=0
     for n,s in enumerate(stages):
         key=s["id"]; v=p.info[key][0]
@@ -118,7 +120,9 @@ def render(p,stages,wav,dest,folder,enc,trial=False,lyric_offset=0):
                        f"settb=AVTB[v{n}]")
         outputs.append(f"[v{n}]")
     fade="" if trial else f"fade=in:st=0:d=1.65,fade=out:st={duration-1.9}:d=1.9,"
-    filters.append("".join(outputs)+f"concat=n={len(stages)}:v=1:a=0,{fade}ass=labels.ass[out]")
+    filters.append("".join(outputs)+f"concat=n={len(stages)}:v=1:a=0[joined]")
+    source=overlay_credit(filters,"joined",credit_xy)
+    filters.append(f"[{source}]{fade}ass=labels.ass[out]")
     media("-copyts","-start_at_zero",*inputs,"-i",wav,"-filter_complex",";".join(filters),
           "-map","[out]","-map",f"{len(stages)}:a:0","-r",p.fps,*output_options(enc),dest,cwd=folder)
 

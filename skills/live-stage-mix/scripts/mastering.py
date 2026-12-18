@@ -9,12 +9,13 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import soundfile as sf
 
-from core import RATE, save
+from core import RATE, save, media
 from sound import assemble, join, master, prepare
 from picture import encoder, render
-from relay_video import read_lines, spans
+from relay_video import read_lines, spans, export_srt
 from verify import inspect_video
 from audit_relay import assess
+from watermark import options, prepare_credit, preview_credit
 
 
 def method(s):
@@ -27,6 +28,11 @@ def method(s):
 
 
 def check(p):
+    options(p.cfg.get("watermark", False))
+    if "lyric_style" in p.cfg and p.cfg["lyric_style"] not in ("clean", "shaded"):
+        raise ValueError("lyric_style 请选择 clean 或 shaded")
+    if p.cfg.get("lyric_style") and not p.cfg.get("lyric_file"):
+        print("本次未配置歌词。需要字幕时请按实际演唱核对 edit/lyrics.csv，并设置 lyric_file。")
     if p.cfg.get("master_file") or any(s.get("sound_curve") for s in p.stages):
         raise ValueError("已有定制接点或固定母版，请使用作品自己的重建入口。")
     if all(s["start"]==0 and p.info[s["id"]][2]-s["end"]<.1 for s in p.stages):
@@ -94,6 +100,24 @@ def listen(p,cut,side):
             print(target,desc,"切点秒数",round(m/RATE,4))
 
 
+def preview_lyrics(p, film):
+    """Keep the editable transcript and a decoded frame per line with the project's checks."""
+    events=read_lines(p)
+    if not events:
+        return
+    export_srt(p,p.analysis/"lyrics.srt")
+    # Contact sheets are bounded even for a long performance.
+    for start in range(0,len(events),40):
+        page=events[start:start+40]
+        stamps=[round((a+b)*p.fps/2) for a,b,_ in page]
+        select="+".join(f"eq(n,{frame})" for frame in stamps)
+        grid=f"tile=2x{(len(stamps)+1)//2}:nb_frames={len(stamps)}:padding=3"
+        name=f"lyrics-preview-{1+start//40:02}.jpg"
+        media("-v","error","-i",film,"-an","-vf",
+              f"select='{select}',crop=1920:216:0:864,scale=800:90:flags=lanczos,{grid}",
+              "-frames:v",1,"-q:v",2,p.analysis/name)
+
+
 def finish(p):
     target=p.output/p.master_name
     if target.exists() or target.is_symlink():
@@ -103,6 +127,7 @@ def finish(p):
     with TemporaryDirectory(dir=p.cache) as tmp:
         work=p.cache=Path(tmp)
         dest=work/p.master_name
+        credit=prepare_credit(p,work)
         enc=encoder()
         tracks,levels=prepare(p)
         choices=[method(s) for s in p.stages[:-1]]
@@ -114,16 +139,21 @@ def finish(p):
         duration=p.timeline(p.analysis/"timeline.csv",methods=methods)
         for ceiling in (-2.,-3.):
             wav=master(p,arr,work,ceiling)
-            render(p,p.stages,wav,dest,work,enc)
+            render(p,p.stages,wav,dest,work,enc,credit_xy=credit.xy if credit else None)
             qc=inspect_video(p,dest,duration,cuts,wav)
             if qc["tp"]<=-1:
                 break
         report=dict(timestamp=datetime.now().isoformat(timespec="seconds"),encoder=enc[1],levels=levels,
                     cuts=list(cuts),risks=risks,config=p.cfg,master=qc)
+        if credit:
+            report["watermark"]=credit.report
         save(p.analysis/"quality.json",report)
         if qc["flags"]:
             raise ValueError(f"成片质量检查待处理：{qc['flags']}")
         assess(p,work,only_master=True)
+        preview_lyrics(p,dest)
+        if credit:
+            preview_credit(p,dest)
         with dest.open("rb") as film:
             digest=hashlib.file_digest(film,"sha256").hexdigest()
         (p.analysis/"labels.ass").write_bytes((work/"labels.ass").read_bytes())

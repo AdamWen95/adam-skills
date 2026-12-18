@@ -44,6 +44,16 @@ def export_srt(p,dest):
     dest.write_text("\n".join(blocks),encoding="utf-8-sig")
 
 
+def live_caption(line, duration, last):
+    # Match the measured glyph heights of the 1080p cut, not nominal ASS point sizes.
+    latin=all(not ch.isalpha() or ch.isascii() for ch in line)
+    face=r"\fnGeorgia\fs74\b0\fsp0" if latin else r"\fnNoto Serif SC\fs84\b1\fsp4"
+    fade_in,fade_out=(180,350) if last else (115,105)
+    half=round(duration*500)
+    return (r"\pos(960,958)"+face+r"\1c&HEEFAFF&\3a&H4D&\4a&H40&\bord1.5\shad1.8"
+            +rf"\fad({min(half,fade_in)},{min(half,fade_out)})")
+
+
 def add_lyrics(p,base,cue,offset,length):
     events=read_lines(p)
     if not events:
@@ -56,7 +66,9 @@ def add_lyrics(p,base,cue,offset,length):
         t1=min(length,b-offset)
         if t1-t0<.06:
             continue
-        base+=cue(t0,t1,"Lyric",r"\pos(962,983)\fad(95,105)",line)
+        layout=(live_caption(line,t1-t0,b==events[-1][1]) if p.cfg.get("lyric_style")
+                else r"\pos(962,983)\fad(95,105)")
+        base+=cue(t0,t1,"Lyric",layout,line)
     return base
 
 
@@ -156,10 +168,23 @@ def mix_graph(p,clips):
     return inputs,graph
 
 
-def render_relay(p,clips,wav,dest,folder,enc,trial,options):
+def overlay_credit(graph,source,xy):
+    """One project-provided transparent layer, after all cuts and before the film fades."""
+    if xy is None:
+        return source
+    x,y=xy
+    if type(x) is not int or type(y) is not int or not (0<=x<1920 and 0<=y<1080):
+        raise ValueError("水印坐标超出成片范围")
+    graph.append("movie=credit.png:dec_threads=1,format=rgba[credit]")
+    graph.append(f"[{source}][credit]overlay=x={x}:y={y}:eof_action=repeat:format=yuv420[credited]")
+    return "credited"
+
+
+def render_relay(p,clips,wav,dest,folder,enc,trial,options,*,credit_xy=None):
     inputs,graph=mix_graph(p,clips)
     seconds=sum(s["end"]-s["start"] for s in clips)
-    if p.cfg.get("lyric_file"):
+    use_shade=bool(p.cfg.get("lyric_file")) and p.cfg.get("lyric_style","shaded")=="shaded"
+    if use_shade:
         shade(folder/"shade.png")
         inputs+=["-i","shade.png"]
         if trial:
@@ -177,11 +202,12 @@ def render_relay(p,clips,wav,dest,folder,enc,trial,options):
     else:
         source="joined"
     fade="" if trial else f"fade=in:st=0:d=1.65,fade=out:st={seconds-1.9:.3f}:d=1.9,"
+    source=overlay_credit(graph,source,credit_xy)
     graph.append(f"[{source}]{fade}ass=labels.ass[final]")
     args=";".join(graph)
     script=folder/"render.ffgraph"
     script.write_text(args,encoding="utf8")
     # Graph on disk avoids Windows command length limits on long concert edits.
     media("-copyts","-start_at_zero","-filter_complex_threads",6,*inputs,"-i",wav,
-          "-/filter_complex",script,"-map","[final]","-map",f"{len(clips)+bool(p.cfg.get('lyric_file'))}:a:0",
+          "-/filter_complex",script,"-map","[final]","-map",f"{len(clips)+int(use_shade)}:a:0",
           "-r",p.fps,*options(enc),dest,cwd=folder,timeout=1500)

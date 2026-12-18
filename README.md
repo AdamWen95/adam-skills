@@ -6,7 +6,7 @@
 
 | 技能 | 适用场景 | 运行条件 |
 | --- | --- | --- |
-| [live-stage-mix · 歌手多舞台原声混剪](skills/live-stage-mix/SKILL.md) | 把同一首歌的多场演出按乐句剪成一次完整演唱，保留每场原声和对应画面，支持歌词、精华版、转场试听与精修、保留画面的音频核验及横竖版封面 | Python 3.11、随包依赖、FFmpeg 和 ffprobe，封面设计另需图片编辑工具，见[准备步骤](skills/live-stage-mix/references/workflow.md) |
+| [live-stage-mix · 歌手多舞台原声混剪](skills/live-stage-mix/SKILL.md) | 把同一首歌的多场演出按乐句剪成一次完整演唱，保留每场原声和对应画面，支持歌词校时与烧录、水印自动选位、精华版、转场精修、保留画面的音频核验及横竖版封面 | Python 3.11、随包依赖、FFmpeg 和 ffprobe，封面设计另需图片编辑工具，见[准备步骤](skills/live-stage-mix/references/workflow.md) |
 
 ## 快速安装
 
@@ -29,8 +29,14 @@ cd adam-skills
 ```text
 用 $live-stage-mix 把当前目录里同一首歌的三场录像混剪成一支 MP4。
 从早期现场开场，副歌让不同年份的声音接力，最后一句和掌声留给同一场。
-按我提供的歌词校准字幕，先试听换场，再导出完整正片。
+核对每遍的实际唱词，中文用繁体，保留英文。先试听换场，再导出带字幕的正片。
 ```
+
+新项目的正式导出默认带白色半透明 `AdamWen` 水印，优先选右上角或左上角。请在导出前确认署名。其他作者可在 `edit/project.json` 中改 `watermark.text`，或设置 `"watermark": false` 关闭。参阅[水印设置](skills/live-stage-mix/references/workflow.md#成片水印)。
+
+[歌词字幕](skills/live-stage-mix/references/workflow.md#现场歌词与字幕)按核实后的歌词表烧录，另存可编辑 SRT 和逐句检查图。脚本不会自动识别唱词。可以这样指定排版和署名。
+
+> 用 $live-stage-mix 制作这两场演出的混剪，保留原片台标。歌词放在下方居中，两场同唱时只显示一行。把我的水印放在上方，避开台标和年份。
 
 修改成片时，指出版本、时间点和需要保留的部分。
 
@@ -92,4 +98,4 @@ foreach ($shell in 'powershell.exe', 'pwsh.exe') {
 }
 ```
 
-另有[混剪离线测试](tests/test_live_stage_mix.py)。在已按操作手册安装依赖的 Python 3.11 环境中，从仓库根目录执行 `python .\tests\test_live_stage_mix.py -v`。测试以合成视频、测试音和图卡验证安装、对齐、试听、字幕、成片导出、修订定位、分频读数、画面一致性与音频越界检查、封面选帧与横竖版 JPG 导出。测试不调用图片生成服务，实际听感、口型和封面设计需另行审听和查看。
+另有[混剪离线测试](tests/test_live_stage_mix.py)。在已按操作手册安装依赖的 Python 3.11 环境中，从仓库根目录执行 `python .\tests\test_live_stage_mix.py -v`。测试以合成视频、测试音和图卡验证安装、对齐、试听、歌词烧录与导出、水印避让、成片导出、修订定位、分频读数、画面一致性与音频越界检查、封面选帧与横竖版 JPG 导出。测试不调用图片生成服务，实际听感、口型和封面设计需另行审听和查看。

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -185,6 +186,36 @@ class StageMix(unittest.TestCase):
         self.assertLess(float(mid["band_4500_14000_dbfs"]), -35)
         self.assertEqual(snapshot(self.skill), original_package)
 
+    def test_watermark_positions(self):
+        import numpy as np
+
+        self.assertIn("Installed", self.invoke(REPO / "skills.cmd", "install", NAME))
+        before = snapshot(self.skill)
+        plan = runpy.run_path(str(self.skill / "scripts" / "watermark.py"))["plan"]
+        canvas = (1920, 1080)
+        clear = np.zeros((360, 640), dtype=np.uint8)
+        right = clear.copy()
+        right[17:34, 530:615:2] = 255
+        both = right.copy()
+        both[17:34, 26:110:2] = 255
+        banner = clear.copy()
+        banner[:40, ::2] = 255
+        for frame, expected in ((clear, "top-right"), (right, "top-left"),
+                                (both, "top-center"), (banner, "right")):
+            with self.subTest(expected=expected):
+                placed = plan({}, canvas, [clear, frame, clear])
+                self.assertEqual(placed.report["position"], expected)
+                self.assertEqual(placed.report["sample_count"], 3)
+                self.assertEqual(placed.layer.mode, "RGBA")
+        reserved = [[1450, 0, 470, 180]]
+        self.assertEqual(plan({"avoid": reserved}, canvas, [clear]).report["position"], "top-left")
+        self.assertIsNone(plan(False, canvas, [clear]))
+        for config in ({"opacity": 0}, {"position": "unknown"}, {"avoid": [[0, 0, 2000, 50]]},
+                       {"position": "top-right", "avoid": reserved}):
+            with self.assertRaises(ValueError):
+                plan(config, canvas, [clear])
+        self.assertEqual(snapshot(self.skill), before)
+
     def test_installed_workflow(self):
         def install():
             return self.invoke(REPO / "skills.cmd", "install", NAME)
@@ -223,6 +254,8 @@ class StageMix(unittest.TestCase):
 
         config = project / "edit" / "project.json"
         edit = json.loads(config.read_text(encoding="utf-8"))
+        self.assertEqual(edit["watermark"], {"text": "AdamWen", "opacity": .35, "position": "auto"})
+        self.assertEqual(edit["lyric_style"], "clean")
         for i, stage in enumerate(edit["stages"]):
             stage.update(start=1, end=11, section=f"测试段落 {i+1}")
         edit["stages"][0].update(fade=.12, video_fade_frames=6, instrumental=True)
@@ -231,7 +264,7 @@ class StageMix(unittest.TestCase):
         lyrics = config.with_name("lyrics.csv")
         lyrics.write_text("in_s,out_s,text\n2,5,字幕甲\n4,6,字幕乙\n", encoding="utf-8")
         run("check", failure="重叠")
-        lyrics.write_text("in_s,out_s,text\n2,5,字幕甲\n12,15,字幕乙\n", encoding="utf-8")
+        lyrics.write_text("in_s,out_s,text\n2,5,繁體字幕甲\n12,15,English caption\n", encoding="utf-8")
         run("check")
         run("listen", "--cut", "1", "--side", "2")
         self.assertEqual(len(list((project / "tests").rglob("*.wav"))), 2)
@@ -246,6 +279,13 @@ class StageMix(unittest.TestCase):
         self.assertEqual(sync["flags"], [])
         self.assertEqual(sync["dissolve_frames"], 6)
         self.assertEqual(sync["lyrics"]["midpoint_visible"], 2)
+        srt = (analysis / "lyrics.srt").read_text(encoding="utf-8-sig")
+        self.assertIn("00:00:02,000 --> 00:00:05,000\n繁體字幕甲", srt)
+        self.assertIn("00:00:12,000 --> 00:00:15,000\nEnglish caption", srt)
+        self.assertTrue((analysis / "lyrics-preview-01.jpg").is_file())
+        self.assertTrue((analysis / "watermark-preview.jpg").is_file())
+        self.assertEqual(quality["watermark"]["text"], "AdamWen")
+        self.assertGreater(quality["watermark"]["sample_count"], 0)
         self.invoke(sys.executable, focus, film, "--at", "00:10.32", "--snap")
         record, = (project / "cache").glob("focus-*/focus.json")
         self.assertEqual(json.loads(record.read_text(encoding="utf-8"))["center_s"], 10)

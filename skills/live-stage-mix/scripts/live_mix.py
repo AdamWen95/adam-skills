@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 from core import Project, clock, probe_file, project_path, save, write_rows
 from sound import analyze
 from mastering import check, listen, finish
+from watermark import DEFAULT as WATERMARK_DEFAULT
 
 RATES = (24, 25, 30, 50, 60)
 MEDIA = {".mp4", ".mkv", ".mov", ".webm", ".m4v", ".ts"}
@@ -88,7 +89,8 @@ def setup(root, args):
         # Preserve punctuation in the caption even when it cannot appear in a Windows filename.
         safe = re.sub(r"[^\w .（）-]+", "_", title).strip(" ._")[:80].strip(" .") or args.project
         cfg = dict(song=title, artist=args.artist.strip(), output_name=safe, fps=args.fps,
-                   target_lufs=-15, reference="stage01", stages=[])
+                   target_lufs=-15, reference="stage01", stages=[], lyric_style="clean",
+                   watermark=WATERMARK_DEFAULT.copy())
     else:
         if config.resolve() != config or not config.is_file():
             raise ValueError("仅能向本入口新建的空工程导入")
