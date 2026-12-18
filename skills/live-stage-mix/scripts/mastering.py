@@ -10,6 +10,8 @@ import numpy as np
 import soundfile as sf
 
 from core import RATE, save, media
+from chorus import audition, overlays, plan, timetable
+from split_screen import samples, stills
 from sound import assemble, join, master, prepare
 from picture import encoder, render
 from relay_video import read_lines, spans, export_srt
@@ -35,7 +37,8 @@ def check(p):
         print("本次未配置歌词。需要字幕时请按实际演唱核对 edit/lyrics.csv，并设置 lyric_file。")
     if p.cfg.get("master_file") or any(s.get("sound_curve") for s in p.stages):
         raise ValueError("已有定制接点或固定母版，请使用作品自己的重建入口。")
-    if all(s["start"]==0 and p.info[s["id"]][2]-s["end"]<.1 for s in p.stages):
+    all_full = all(s["start"]==0 and p.info[s["id"]][2]-s["end"]<.1 for s in p.stages)
+    if all_full and len(p.stages) > 1:
         raise ValueError("仍为整段原片索引，请选定完整乐句和段落，避免重复演唱整曲。")
     for i,s in enumerate(p.stages):
         s.setdefault("video_fade_frames",0)
@@ -54,6 +57,10 @@ def check(p):
         if method(s)=="overlap" and s["fade"]<.01:
             raise ValueError(f"接点 {i+1} 需要实际叠化长度。")
     spans(p,p.stages)
+    p.choruses = plan(p)
+    if p.choruses:
+        timetable(p, "chorus-draft.csv")
+        print(f"{len(p.choruses)} 组合唱，先用 listen --chorus 听各声部与合唱。")
     lyrics=read_lines(p)
     if p.cfg.get("lyric_file") and not lyrics:
         raise ValueError("指定了歌词但无法解析")
@@ -69,8 +76,21 @@ def check_handles(a,b,tracks):
 
 
 def listen(p,cut,side):
+    if cut is None:
+        if not p.choruses:
+            raise ValueError("尚未配置 choruses 合唱段")
+        with TemporaryDirectory(dir=p.cache) as tmp:
+            p.cache=Path(tmp)
+            tracks, levels = prepare(p)
+            voices, solos, _ = overlays(p, tracks, levels)
+            choices = [method(s) for s in p.stages[:-1]]
+            arr, *_ = assemble(p.stages, tracks, choices, voices=voices)
+            audition(p, arr, solos)
+        return
     if not 1<=cut<len(p.stages) or not math.isfinite(side) or not 1<=side<=30:
         raise ValueError("换场序号从 1 开始。每侧试听长度为 1–30 秒。")
+    if p.choruses:
+        print("--cut 对比主场换场，不叠加客场人声。分屏段试听请另用 --chorus。")
     left,right=p.stages[cut-1:cut+1]
     with TemporaryDirectory(dir=p.cache) as tmp:
         p.cache=Path(tmp)
@@ -128,14 +148,20 @@ def finish(p):
         work=p.cache=Path(tmp)
         dest=work/p.master_name
         credit=prepare_credit(p,work)
+        if not credit:
+            # Watermark planning normally decodes the split boundaries. Require the
+            # same source coverage when the user has explicitly disabled the credit.
+            for event in p.choruses:
+                samples(p, event)
         enc=encoder()
         tracks,levels=prepare(p)
         choices=[method(s) for s in p.stages[:-1]]
         for i,choice in enumerate(choices):
             if choice=="overlap":
                 check_handles(*p.stages[i:i+2],tracks)
-        arr,methods,risks,cuts=assemble(p.stages,tracks,choices)
-        del tracks
+        voices, solos, gains = overlays(p, tracks, levels)
+        arr,methods,risks,cuts=assemble(p.stages,tracks,choices,voices=voices)
+        del tracks, voices, solos
         duration=p.timeline(p.analysis/"timeline.csv",methods=methods)
         for ceiling in (-2.,-3.):
             wav=master(p,arr,work,ceiling)
@@ -150,7 +176,10 @@ def finish(p):
         save(p.analysis/"quality.json",report)
         if qc["flags"]:
             raise ValueError(f"成片质量检查待处理：{qc['flags']}")
-        assess(p,work,only_master=True)
+        assess(p,work,only_master=True,credit_xy=credit.xy if credit else None)
+        if p.choruses:
+            timetable(p, "chorus-timeline.csv", gains)
+            stills(p, dest)
         preview_lyrics(p,dest)
         if credit:
             preview_credit(p,dest)

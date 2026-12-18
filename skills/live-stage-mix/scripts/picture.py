@@ -52,12 +52,17 @@ def lettering(p,stages,show_title=True,lyric_offset=0):
     for i,s in enumerate(stages):
         d=s["end"]-s["start"]
         delay=s.get("label_delay",8.2 if i==0 and d>14 else .65) if show_title else .65
+        # Clear solo labels before the picture becomes a group portrait.
+        first_split = min((c.show/p.fps-t for c in getattr(p, "choruses", ()) if c.clip == i), default=float("inf"))
+        if first_split <= delay+.4:
+            t += d
+            continue
         if s.get("show_label",True):
-            txt+=cue(t+delay,t+min(d-.3,delay+4.8),"Stage",r"\fad(800,900)",s["label"])
+            txt+=cue(t+delay,t+min(d-.3,delay+4.8,first_split),"Stage",r"\fad(800,900)",s["label"])
         elif p.cfg.get("lyric_file") and i and show_title:
             year=re.match(r"^\d{4}",s["label"])
             if year:
-                txt+=cue(t+.76,t+3.72,"Year",r"\fad(560,820)",year[0])
+                txt+=cue(t+.76,t+min(3.72,first_split),"Year",r"\fad(560,820)",year[0])
         t+=d
     return add_lyrics(p,txt,cue,lyric_offset,t) if stages else txt
 
@@ -94,7 +99,7 @@ def render(p,stages,wav,dest,folder,enc,trial=False,lyric_offset=0,*,credit_xy=N
         credit_xy=None
     ass=folder/"labels.ass"
     ass.write_text(lettering(p,stages,not trial,lyric_offset),encoding="utf-8-sig")
-    if p.cfg.get("lyric_file") or any(s.get("video_fade_frames") for s in stages):
+    if getattr(p, "choruses", ()) or p.cfg.get("lyric_file") or any(s.get("video_fade_frames") for s in stages):
         return render_relay(p,stages,wav,dest,folder,enc,trial,output_options,credit_xy=credit_xy)
     inputs=[]; filters=[]; outputs=[]; duration=0
     for n,s in enumerate(stages):

@@ -55,8 +55,8 @@ def timeline(root, film, custom):
     video, _, duration = probe_file(film)
     fps = float(Fraction(video["avg_frame_rate"]))
     rows = read_timeline(table, duration, fps)
-    if not 2 <= len(rows) <= 36:
-        raise ValueError("封面选帧支持本工程的 2–36 段正式时间表")
+    if len(rows) > 36:
+        raise ValueError("封面选帧最多支持 36 段正式时间表")
     for i, row in enumerate(rows, 1):
         name = row["原片"]
         if (row["序号"] != str(i) or not name or name != Path(name).name

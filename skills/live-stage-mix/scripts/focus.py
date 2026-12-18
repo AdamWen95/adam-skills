@@ -33,7 +33,7 @@ def seconds(text):
 def read_timeline(path,duration,fps):
     with path.open(encoding="utf-8-sig",newline="") as fp:
         rows=list(csv.DictReader(fp))
-    if len(rows)<2:
+    if not rows or (len(rows)==1 and not rows[0].get("合唱组")):
         raise ValueError("这份时间表中没有换场")
     first=0
     for row in rows:
@@ -50,6 +50,8 @@ def read_timeline(path,duration,fps):
 
 def find_cut(path,duration,fps,time):
     rows=read_timeline(path,duration,fps)
+    if len(rows) == 1:
+        return None
     i=min(range(1,len(rows)),key=lambda j:abs(seconds(rows[j]['时间线入点'])-time))
     t=seconds(rows[i]['时间线入点'])
     pos=next(row for row in rows if seconds(row['时间线出点_不含'])>time)
@@ -151,6 +153,8 @@ def main():
     elif opt.timeline or opt.snap:
         ap.error("找不到成片对应的正式时间表")
     if opt.snap:
+        if report["nearest"] is None:
+            ap.error("单主场合唱没有换场，请去掉 --snap 按成片秒数检查")
         if abs(report["nearest"]["delta_s"])>5:
             ap.error("最近的接点相距超过 5 秒，请保留原时间检查")
         center=report["nearest"]["cut_s"]

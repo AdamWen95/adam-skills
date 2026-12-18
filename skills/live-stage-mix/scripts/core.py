@@ -97,8 +97,14 @@ class Project:
         if self.fps not in [24,25,30,50,60] or not -16 <= self.cfg["target_lufs"] <= -14:
             raise ValueError("请设置常用整数帧率与 -16 至 -14 LUFS 目标")
         self.stages = self.cfg["stages"]
-        if not 2 <= len(self.stages) <= 36:
-            raise ValueError("请指定 2 至 36 段接力")
+        if any("choruses" in stage or "chorus" in stage for stage in self.stages) or "chorus" in self.cfg:
+            raise ValueError("分屏合唱请使用配置顶层的 choruses 数组")
+        minimum = 2
+        if self.cfg.get("choruses"):
+            self.master_name = f"{self.name}_{edition or '多舞台'}分屏合唱.mp4"
+            minimum = 1
+        if not minimum <= len(self.stages) <= 36:
+            raise ValueError(f"请指定 {minimum} 至 36 段主时间线")
         self.files = {}
         self.takes = {}
         for s in self.stages:
@@ -121,6 +127,10 @@ class Project:
                 raise ValueError(f"{key} 段长小于 5 秒，无法完成换场检查")
             for k in ["start", "end"]:
                 s[k] = round(s[k]*self.fps)/self.fps
+        if "choruses" in self.cfg:
+            from chorus import register_guests
+            register_guests(self)
+        self.choruses = []
         if self.cfg["reference"] not in self.files:
             raise ValueError("索引场次不存在")
         if len(self.files)<2:
@@ -137,7 +147,7 @@ class Project:
                 missing.append(file.name)
                 continue
             v,a,duration = self.info[key] = probe_file(file)
-            end=max(clip["end"] for clip in self.stages if clip["id"]==key)
+            end=max((clip["end"] for clip in self.stages if clip["id"]==key), default=0)
             if end > duration + 0.04 or float(v.get("duration",duration)) < end-0.08:
                 raise ValueError(f"{key} 出点超过原片")
             if not v["width"] or not v["height"] or int(v.get("nb_frames",100))<2:
@@ -169,6 +179,10 @@ class Project:
                 dissolve=s["video_fade_frames"]
                 rows[-1]["画面过渡"]=(f"叠化 {dissolve} 帧 / {dissolve/self.fps:.2f} 秒" if dissolve else
                                  ("淡黑" if i==len(self.stages)-1 else "切换"))
+            if self.choruses:
+                rows[-1]["合唱组"] = " / ".join(
+                    f"{j} {clock(c.first/self.fps)}–{clock(c.last/self.fps)} " + " + ".join(v.key for v in c.parts)
+                    for j, c in enumerate(self.choruses, 1) if c.clip == i)
             pos+=n
         write_rows(dest, rows)
         return pos/self.fps

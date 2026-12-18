@@ -6,7 +6,7 @@
 
 | 技能 | 适用场景 | 运行条件 |
 | --- | --- | --- |
-| [live-stage-mix · 歌手多舞台原声混剪](skills/live-stage-mix/SKILL.md) | 把同一首歌的多场演出按乐句剪成一次完整演唱，保留每场原声和对应画面，支持歌词校时与烧录、水印自动选位、精华版、转场精修、保留画面的音频核验及横竖版封面 | Python 3.11、随包依赖、FFmpeg 和 ffprobe，封面设计另需图片编辑工具，见[准备步骤](skills/live-stage-mix/references/workflow.md) |
+| [live-stage-mix · 歌手多舞台原声混剪](skills/live-stage-mix/SKILL.md) | 把同一首歌的多场演出按乐句剪成一次完整演唱，保留每场原声和对应画面，支持分屏合唱、歌词校时与烧录、水印自动选位、精华版、转场精修、保留画面的音频核验及横竖版封面 | Python 3.11、随包依赖、FFmpeg 和 ffprobe，封面设计另需图片编辑工具，见[准备步骤](skills/live-stage-mix/references/workflow.md) |
 
 ## 快速安装
 
@@ -31,6 +31,10 @@ cd adam-skills
 从早期现场开场，副歌让不同年份的声音接力，最后一句和掌声留给同一场。
 核对每遍的实际唱词，中文用繁体，保留英文。先试听换场，再导出带字幕的正片。
 ```
+
+需要几个年份一起唱时，参阅[分屏合唱手册](skills/live-stage-mix/references/chorus.md)。准备主场现场混音和其他场单独提取的人声。支持 2–4 路分别取景、接缝羽化、先合唱后亮出分屏，并单独记录各声部和分屏的入出点。
+
+> 用 $live-stage-mix 让近期现场先唱，早年现场回应，最后一遍副歌两场同唱。只留一套伴奏，先给我听两场人声和合唱。下一拍再分屏，早年在左、近期在右，中间柔和融合，最后回到近期现场收尾。
 
 新项目的正式导出默认带白色半透明 `AdamWen` 水印，优先选右上角或左上角。请在导出前确认署名。其他作者可在 `edit/project.json` 中改 `watermark.text`，或设置 `"watermark": false` 关闭。参阅[水印设置](skills/live-stage-mix/references/workflow.md#成片水印)。
 
@@ -99,3 +103,9 @@ foreach ($shell in 'powershell.exe', 'pwsh.exe') {
 ```
 
 另有[混剪离线测试](tests/test_live_stage_mix.py)。在已按操作手册安装依赖的 Python 3.11 环境中，从仓库根目录执行 `python .\tests\test_live_stage_mix.py -v`。测试以合成视频、测试音和图卡验证安装、对齐、试听、歌词烧录与导出、水印避让、成片导出、修订定位、分频读数、画面一致性与音频越界检查、封面选帧与横竖版 JPG 导出。测试不调用图片生成服务，实际听感、口型和封面设计需另行审听和查看。
+
+[分屏合唱测试](tests/test_chorus.py)使用隔离安装和合成信号，核对分屏显隐、跨帧率口型时间映射、融合带、单套伴奏、多声部电平、字幕、水印和异常输入。有 FFmpeg `rubberband` 时一并检查局部变速与移调。运行两组测试可用以下命令。
+
+```powershell
+python -m unittest discover -s tests -p 'test_*.py' -v
+```

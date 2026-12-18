@@ -1,4 +1,4 @@
 interface:
   display_name: "歌手多舞台原声混剪"
-  short_description: "跨年份现场原声混剪，校准歌词与口型，为水印选位，按需制作融合封面"
-  default_prompt: "请用 $live-stage-mix 按乐句剪辑不同年份的同场音画，按现场演唱校对并烧录歌词，核对口型和水印位置后交付本地 MP4，如需封面则从定稿选帧并按指定画幅制作。"
+  short_description: "跨年份原声接力与分屏合唱，校准歌词和口型，为水印选位，按需制作融合封面"
+  default_prompt: "请用 $live-stage-mix 按乐句混剪不同年份的现场，指定合唱段时先试听各声部再做柔边分屏，核对歌词、口型和水印后交付本地 MP4。"

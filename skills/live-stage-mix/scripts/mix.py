@@ -92,6 +92,8 @@ def main():
     ap.add_argument("command",choices=["titles","plan","analyze","build","all"])
     args=ap.parse_args()
     p=Project(args.project,args.config)
+    if p.cfg.get("choruses"):
+        raise ValueError("分屏合唱请用 live_mix.py 的 check、listen --chorus 和 finish，批次入口不处理声部。")
     if args.command=="plan":
         dest=p.root/"timeline.csv"
         if (p.output/"timeline.csv").exists():

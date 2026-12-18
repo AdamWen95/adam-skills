@@ -173,7 +173,9 @@ def run():
         if name == "locate":
             opt.add_argument("seconds", type=float, nargs="+", help="参考文件中的秒数")
         if name == "listen":
-            opt.add_argument("--cut", type=int, required=True, help="换场序号，从 1 开始")
+            which = opt.add_mutually_exclusive_group(required=True)
+            which.add_argument("--cut", type=int, help="换场序号，从 1 开始")
+            which.add_argument("--chorus", action="store_true", help="逐组试听主场、各客场独立人声与合唱")
             opt.add_argument("--side", type=float, default=18, help="两边各取秒数，限制在相邻片段内")
     args = parser.parse_args()
     root = local_project(args.project, args.command=="new")

@@ -147,9 +147,11 @@ def boundary_loss(arr,ix):
     return float(np.max(np.abs(np.diff(db[46:54])))+transient)
 
 
-def assemble(stages,tracks,choices):
+def assemble(stages,tracks,choices,*,voices=()):
     parts=[segment(tracks[s["id"]],s["start"],s["end"]) for s in stages]
     out=np.concatenate(parts)
+    for start, audio in voices:
+        out[start:start+len(audio)] += audio
     times=np.cumsum([len(a) for a in parts])[:-1]
     methods=[]; losses=[]
     for i,ix in enumerate(times):

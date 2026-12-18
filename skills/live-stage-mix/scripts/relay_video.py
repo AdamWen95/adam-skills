@@ -164,7 +164,12 @@ def mix_graph(p,clips):
             graph.append(f"[tail{i-1}][head{i}]blend=all_expr='A+(B-A)*({w})':shortest=1,{fmt}[x{i}]")
             seq.append(f"[x{i}]")
         seq.append(f"[body{i}]")
-    graph.append("".join(seq)+f"concat=n={len(seq)}:v=1:a=0,{fmt}[joined]")
+    combined = bool(getattr(p, "choruses", ()))
+    target = "solo" if combined else "joined"
+    graph.append("".join(seq)+f"concat=n={len(seq)}:v=1:a=0,{fmt}[{target}]")
+    if combined:
+        from split_screen import overlay_all
+        overlay_all(p, inputs, graph)
     return inputs,graph
 
 
@@ -180,19 +185,20 @@ def overlay_credit(graph,source,xy):
     return "credited"
 
 
-def render_relay(p,clips,wav,dest,folder,enc,trial,options,*,credit_xy=None):
+def relay_graph(p, clips, folder, trial, credit_xy):
     inputs,graph=mix_graph(p,clips)
     seconds=sum(s["end"]-s["start"] for s in clips)
     use_shade=bool(p.cfg.get("lyric_file")) and p.cfg.get("lyric_style","shaded")=="shaded"
     if use_shade:
         shade(folder/"shade.png")
+        mask_index = inputs.count("-i")
         inputs+=["-i","shade.png"]
         if trial:
-            graph.append(f"[joined][{len(clips)}:v]overlay=eof_action=repeat:format=yuv420[shaded]")
+            graph.append(f"[joined][{mask_index}:v]overlay=eof_action=repeat:format=yuv420[shaded]")
         else:
             # Use a one-dimensional alpha envelope so per-frame operations
             # remain small even on long timelines.
-            graph.append(f"[{len(clips)}:v]format=rgba,crop=1920:352:0:728,alphaextract[mask]")
+            graph.append(f"[{mask_index}:v]format=rgba,crop=1920:352:0:728,alphaextract[mask]")
             graph.append(shade_alpha(p,clips)+",scale=1920:352[opacity]")
             graph.append("[opacity][mask]blend=all_mode=multiply[attenuated]")
             graph.append(f"color=c=0x06080C:s=1920x352:r={p.fps}:d={seconds:.4f}[rgb]")
@@ -204,10 +210,15 @@ def render_relay(p,clips,wav,dest,folder,enc,trial,options,*,credit_xy=None):
     fade="" if trial else f"fade=in:st=0:d=1.65,fade=out:st={seconds-1.9:.3f}:d=1.9,"
     source=overlay_credit(graph,source,credit_xy)
     graph.append(f"[{source}]{fade}ass=labels.ass[final]")
+    return inputs, graph
+
+
+def render_relay(p,clips,wav,dest,folder,enc,trial,options,*,credit_xy=None):
+    inputs, graph = relay_graph(p, clips, folder, trial, credit_xy)
     args=";".join(graph)
     script=folder/"render.ffgraph"
     script.write_text(args,encoding="utf8")
     # Graph on disk avoids Windows command length limits on long concert edits.
     media("-copyts","-start_at_zero","-filter_complex_threads",6,*inputs,"-i",wav,
-          "-/filter_complex",script,"-map","[final]","-map",f"{len(clips)+int(use_shade)}:a:0",
+          "-/filter_complex",script,"-map","[final]","-map",f"{inputs.count('-i')}:a:0",
           "-r",p.fps,*options(enc),dest,cwd=folder,timeout=1500)

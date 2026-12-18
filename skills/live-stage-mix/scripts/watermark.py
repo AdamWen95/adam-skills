@@ -156,6 +156,9 @@ def sample(p):
             if len(raw) != 640*360:
                 raise ValueError(f"水印选位缺少 {key} 在 {sec:.2f} 秒的画面")
             yield np.frombuffer(raw, dtype=np.uint8).reshape(360,640)
+    for event in getattr(p, "choruses", ()):
+        from split_screen import samples
+        yield from samples(p, event)
 
 
 def prepare_credit(p, work):
@@ -196,6 +199,9 @@ def preview_credit(p,film):
         n = round((s["end"]-s["start"])*p.fps)
         picks.append(start+n//2)
         start += n
+    for event in getattr(p, "choruses", ()):
+        picks.append((event.show+event.hide)//2)
+    picks = sorted(set(picks))
     select = "+".join(f"eq(n,{i})" for i in picks)
     raw = media("-v","error","-i",film,"-an",
                 "-vf",f"select='{select}',scale=640:360:flags=area,format=rgb24",
