@@ -6,7 +6,7 @@
 
 | 技能 | 适用场景 | 运行条件 |
 | --- | --- | --- |
-| [live-stage-mix · 歌手多舞台原声混剪](skills/live-stage-mix/SKILL.md) | 把同一首歌的多场演出按乐句剪成一次完整演唱，保留每场原声和对应画面，支持分屏合唱、歌词校时与烧录、水印自动选位、精华版、转场精修、保留画面的音频核验及横竖版封面 | Python 3.11、随包依赖、FFmpeg 和 ffprobe，封面设计另需图片编辑工具，见[准备步骤](skills/live-stage-mix/references/workflow.md) |
+| [live-stage-mix · 歌手多舞台原声混剪](skills/live-stage-mix/SKILL.md) | 把同一首歌的多场演出按乐句剪成一次完整演唱，保留每场原声和对应画面，支持分屏合唱、歌词校时与烧录、水印自动选位、独立短版、转场精修、局部修订的音画核验及横竖版封面 | Python 3.11、随包依赖、FFmpeg 和 ffprobe，封面设计另需图片编辑工具，见[准备步骤](skills/live-stage-mix/references/workflow.md) |
 
 ## 快速安装
 
@@ -42,7 +42,11 @@ cd adam-skills
 
 > 用 $live-stage-mix 制作这两场演出的混剪，保留原片台标。歌词放在下方居中，两场同唱时只显示一行。把我的水印放在上方，避开台标和年份。
 
-修改成片时，指出版本、时间点和需要保留的部分。
+准备单独发布的[短版](skills/live-stage-mix/references/revisions.md#从定稿剪精华版)时，可指定副歌遍次、起句、入选场次和结尾。片名可放在开头或省略。
+
+> 用 $live-stage-mix 另剪一支短版，从第二遍副歌的最后一句开始。每场唱完两小句再交接，保留末副歌的三场合唱和鞠躬。画面只保留年份、歌词和水印。
+
+修改成片时，指出版本、时间点和需要保留的部分。只换画面时可[核对原声和保护区画面](skills/live-stage-mix/references/revisions.md#只改画面的核验)。
 
 ```text
 用 $live-stage-mix 检查这支片 01:20 附近的换气。保留原版，
@@ -53,7 +57,7 @@ cd adam-skills
 
 > 用 $live-stage-mix 检查这支精华版中间那一场进出时的伴奏。保留画面、开头和结尾，听清原因再修声音，另存一版。
 
-可以在混剪时一起制作封面，也可以单独给已有正片补做封面。参阅 [选帧、横竖版构图和导出](skills/live-stage-mix/references/covers.md)。图片设计需要可用的图片编辑工具，项目脚本负责抽帧、转码和尺寸检查。
+可以在混剪时一起制作封面，也可以单独给已有正片补做封面。参阅 [选帧、横竖版构图和导出](skills/live-stage-mix/references/covers.md)。图片设计需要可用的图片编辑工具，项目脚本负责抽帧、转码和尺寸检查，支持 16∶9、9∶16、4∶3 和 3∶4。
 
 > 用 $live-stage-mix 给这支定稿做一套多舞台融合封面，用每场的实际镜头，横版 16:9、竖版 9:16 各一张，保留视频。
 
@@ -102,7 +106,7 @@ foreach ($shell in 'powershell.exe', 'pwsh.exe') {
 }
 ```
 
-另有[混剪离线测试](tests/test_live_stage_mix.py)。在已按操作手册安装依赖的 Python 3.11 环境中，从仓库根目录执行 `python .\tests\test_live_stage_mix.py -v`。测试以合成视频、测试音和图卡验证安装、对齐、试听、歌词烧录与导出、水印避让、成片导出、修订定位、分频读数、画面一致性与音频越界检查、封面选帧与横竖版 JPG 导出。测试不调用图片生成服务，实际听感、口型和封面设计需另行审听和查看。
+另有[混剪离线测试](tests/test_live_stage_mix.py)。在已按操作手册安装依赖的 Python 3.11 环境中，从仓库根目录执行 `python .\tests\test_live_stage_mix.py -v`。测试以合成视频、测试音和图卡验证安装、对齐、试听、歌词烧录与导出、水印避让、成片导出、修订定位、分频读数、只改音频或画面的保护区检查、封面选帧与四种画幅的 JPG 导出。测试不调用图片生成服务，实际听感、口型和封面设计需另行审听和查看。
 
 [分屏合唱测试](tests/test_chorus.py)使用隔离安装和合成信号，核对分屏显隐、跨帧率口型时间映射、融合带、单套伴奏、多声部电平、字幕、水印和异常输入。有 FFmpeg `rubberband` 时一并检查局部变速与移调。运行两组测试可用以下命令。
 

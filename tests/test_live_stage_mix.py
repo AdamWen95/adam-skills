@@ -95,7 +95,9 @@ class StageMix(unittest.TestCase):
         art.mkdir()
         outputs = {}
         for layout, dims, target, preview in (("horizontal", "640x360", "1920,1080", "480,270"),
-                                              ("vertical", "360x640", "1080,1920", "270,480")):
+                                              ("vertical", "360x640", "1080,1920", "270,480"),
+                                              ("horizontal-4x3", "640x480", "1920,1440", "480,360"),
+                                              ("vertical-3x4", "480x640", "1440,1920", "360,480")):
             png = art / f"{layout}.png"
             self.invoke("ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
                         f"testsrc2=size={dims}:rate=1", "-frames:v", "1", "-update", "1", png)
@@ -113,7 +115,9 @@ class StageMix(unittest.TestCase):
         covers("export", "--master", art / "vertical.png", "--layout", "vertical",
                "--name", "../escape", failure="封面文件名")
         covers("export", "--master", picks / "ref-01.png", "--layout", "horizontal", failure="超出指定目录")
-        self.assertEqual(len(outputs), 2)
+        covers("export", "--master", art / "horizontal-4x3.png", "--layout", "vertical-3x4",
+               failure="画幅不符")
+        self.assertEqual(len(outputs), 4)
         self.assertEqual(set(film.parent.iterdir()), {film, *outputs})
         self.assertEqual(sha256(film), original)
         self.assertEqual({p: sha256(p) for p in outputs}, outputs)
@@ -184,6 +188,59 @@ class StageMix(unittest.TestCase):
         self.assertGreater(float(low["band_32_145_dbfs"]) - float(mid["band_32_145_dbfs"]), 20)
         self.assertGreater(float(mid["band_145_4500_dbfs"]) - float(low["band_145_4500_dbfs"]), 20)
         self.assertLess(float(mid["band_4500_14000_dbfs"]), -35)
+        self.assertEqual(snapshot(self.skill), original_package)
+
+    def test_picture_only_revision(self):
+        self.assertIn("Installed", self.invoke(REPO / "skills.cmd", "install", NAME))
+        original_package = snapshot(self.skill)
+        audit = self.skill / "scripts" / "audit_picture_edit.py"
+
+        def export(name, overlay=None, tone=440):
+            film = self.workspace / (name + ".mp4")
+            # Closed, fixed-size GOPs with B-frames test display order separately
+            # from packet order. Constant QP isolates the unaffected groups.
+            effect = (["-vf", "drawbox=x=42:y=25:w=80:h=40:color=white:t=fill:"
+                              f"enable='{overlay}'"] if overlay else [])
+            self.invoke("ffmpeg", "-nostdin", "-v", "error", "-n",
+                        "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=4",
+                        "-f", "lavfi", "-i", f"sine=frequency={tone}:sample_rate=48000:duration=4",
+                        *effect, "-c:v", "libx264", "-threads:v", "1", "-bf", "2", "-qp", "18",
+                        "-x264-params", "keyint=25:min-keyint=25:scenecut=0:open-gop=0:"
+                        "b-adapt=0:rc-lookahead=0:sync-lookahead=0",
+                        "-video_track_timescale", "25000", "-c:a", "aac", "-b:a", "192k", "-ac", "2", film)
+            return film
+
+        baseline = export("原始")
+        one = "between(n,30,41)"
+        changed = export("局部画面", one)
+        two = export("两处画面", one + "+between(n,79,88)")
+        altered_sound = export("音轨改变", one, 660)
+        duplicate = self.workspace / "原始副本.mp4"
+        duplicate.write_bytes(baseline.read_bytes())
+        saved = snapshot(self.workspace)
+        args = (sys.executable, audit, baseline)
+        window = ("--allow-frames", "25", "50")
+        result = json.loads(self.invoke(*args, changed, *window))
+        self.assertEqual(result["issues"], [])
+        self.assertEqual(result["protected_frames"], 75)
+        self.assertEqual(result["identical_pcm_samples"], 4 * 48000)
+        self.assertGreater(result["identical_audio_packets"], 0)
+        self.assertGreater(result["changed_frames"], 0)
+        self.assertEqual((result["outside_packets"], result["outside_frames"]), (0, 0))
+        self.assertTrue(result["needs_visual_review"])
+        both = json.loads(self.invoke(*args, two, "--allow-frames", "75", "100", *window))
+        self.assertEqual(both["protected_frames"], 50)
+        self.assertEqual(both["issues"], [])
+        leak = json.loads(self.invoke(*args, two, *window, failure="保护区"))
+        self.assertGreater(leak["outside_packets"], 0)
+        self.assertGreater(leak["outside_frames"], 0)
+        self.assertTrue(75 <= leak["first_outside_frame"] < 100)
+        self.invoke(*args, altered_sound, *window, failure="原音轨")
+        self.invoke(*args, duplicate, *window, failure="未检测到画面变化")
+        self.invoke(*args, changed, "--allow-frames", "0", "100", failure="受保护帧")
+        self.invoke(*args, changed, "--allow-frames", "50", "101", failure="越界")
+        self.invoke(*args, changed, *window, "--allow-frames", "49", "60", failure="重叠")
+        self.assertEqual(snapshot(self.workspace), saved)
         self.assertEqual(snapshot(self.skill), original_package)
 
     def test_watermark_positions(self):

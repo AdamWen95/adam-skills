@@ -16,7 +16,12 @@ from focus import read_timeline, seconds
 from core import clock, media, probe_file, save
 
 
-LAYOUTS = {"horizontal": (1920, 1080, "封面"), "vertical": (1080, 1920, "封面（竖版）")}
+LAYOUTS = {
+    "horizontal": (1920, 1080, "封面"),
+    "vertical": (1080, 1920, "封面（竖版）"),
+    "horizontal-4x3": (1920, 1440, "封面（横版4比3）"),
+    "vertical-3x4": (1440, 1920, "封面（竖版3比4）"),
+}
 SHEET_ROWS = 5
 
 
