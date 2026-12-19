@@ -24,7 +24,7 @@ cd adam-skills
 
 ### 做一支多舞台混剪
 
-打开一个用于剪辑的工作目录，按[操作手册](skills/live-stage-mix/references/workflow.md)准备该目录里的 Python 环境。可以提供已有原片，也可以先给出歌手和歌名，请 Codex 检索候选场次。
+打开一个用于剪辑的工作目录，按[操作手册](skills/live-stage-mix/references/workflow.md)准备该目录里的 Python 环境。可以提供已有原片，也可以只给歌手和歌名。制作个人非商用混剪时，Codex 默认[直接搜索和下载公开可获取的素材](skills/live-stage-mix/references/sources.md#获取边界)，换歌、补场或换版本无需逐次确认。只想用本地文件时，在请求中说明即可。
 
 ```text
 用 $live-stage-mix 把当前目录里同一首歌的三场录像混剪成一支 MP4。
